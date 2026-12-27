@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja" data-palette="mono-bleu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Self Compass</title>
+  <meta name="swiss:palette" content="mono-bleu 精密な自己分析・計測ツールに静かな青が合うため">
+  <script>
+    try {
+      const t = localStorage.getItem('app-theme');
+      if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+    } catch {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
+</head>
+<body class="neu-app">
+  <div id="app"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

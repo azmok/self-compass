@@ -1,0 +1,188 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// Collection assessments/{assessmentId} (auto ID):
+//   - ownerId: string (required, immutable, == request.auth.uid, size <= 128)
+//   - title: string (required, 1..120 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - mode: string (required, 'ai' | 'local-preview')
+//   - provider: string (required, size <= 40)
+//   - model: string (required, size <= 80)
+//   - sourcesSummary: list of strings (required, size <= 10)
+//   - domainScores: map (required, exact 4 keys: relationships, business, cognition, introspection; each number 0..100)
+//   - selfDomainScores: map (required, exact 4 keys: relationships, business, cognition, introspection; each number 0..100)
+//   - axes: map (required, exact 16 fixed axis keys; each map has self, observed, combined, gap, evidence)
+//   - insights: map (required, keys: summary, strengths, blindSpots, nextActions)
+//   - anonymizationStats: map (required, keys: messagesAnalyzed, redactedItems, sourcesCount)
+//
+// Collection drafts/{userId} (ID == Firebase Auth UID):
+//   - ownerId: string (required, immutable, == userId == request.auth.uid, size <= 128)
+//   - answers: map (required, size <= 40)
+//   - freeNotes: string (required, size <= 3000)
+//   - updatedAt: timestamp (required)
+//
+// Access Matrix:
+// - assessments/{assessmentId}: get/list/delete: owner only (resource.data.ownerId == request.auth.uid);
+//     create: signed-in owner with isValidAssessment; update: owner with immutable ownerId & createdAt and isValidAssessment.
+// - drafts/{userId}: get/delete: isOwner(userId); list: denied;
+//     create: isOwner(userId) with ownerId == userId and isValidDraft;
+//     update: isOwner(userId) with immutable ownerId and isValidDraft.
+// - All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isScore(v) {
+      return v is number && v >= 0 && v <= 100;
+    }
+
+    function isGap(v) {
+      return v is number && v >= -100 && v <= 100;
+    }
+
+    function isValidDomainMap(m) {
+      return m is map
+        && m.keys().hasAll(['relationships', 'business', 'cognition', 'introspection'])
+        && m.keys().hasOnly(['relationships', 'business', 'cognition', 'introspection'])
+        && isScore(m.relationships)
+        && isScore(m.business)
+        && isScore(m.cognition)
+        && isScore(m.introspection);
+    }
+
+    function isValidAxisEntry(a) {
+      return a is map
+        && a.keys().hasAll(['self', 'observed', 'combined', 'gap', 'evidence'])
+        && a.keys().hasOnly(['self', 'observed', 'combined', 'gap', 'evidence'])
+        && isScore(a.self)
+        && isScore(a.observed)
+        && isScore(a.combined)
+        && isGap(a.gap)
+        && a.evidence is string
+        && a.evidence.size() <= 300;
+    }
+
+    function isValidAxesMap(axes) {
+      return axes is map
+        && axes.keys().hasAll([
+          'empathy', 'boundaries', 'trust', 'stability',
+          'entrepreneurial', 'organizational', 'monetization', 'execution',
+          'logic', 'clockSpeed', 'compression', 'critical',
+          'metacognition', 'emotionLabeling', 'biasAwareness', 'learningLoop'
+        ])
+        && axes.keys().hasOnly([
+          'empathy', 'boundaries', 'trust', 'stability',
+          'entrepreneurial', 'organizational', 'monetization', 'execution',
+          'logic', 'clockSpeed', 'compression', 'critical',
+          'metacognition', 'emotionLabeling', 'biasAwareness', 'learningLoop'
+        ])
+        && isValidAxisEntry(axes.empathy)
+        && isValidAxisEntry(axes.boundaries)
+        && isValidAxisEntry(axes.trust)
+        && isValidAxisEntry(axes.stability)
+        && isValidAxisEntry(axes.entrepreneurial)
+        && isValidAxisEntry(axes.organizational)
+        && isValidAxisEntry(axes.monetization)
+        && isValidAxisEntry(axes.execution)
+        && isValidAxisEntry(axes.logic)
+        && isValidAxisEntry(axes.clockSpeed)
+        && isValidAxisEntry(axes.compression)
+        && isValidAxisEntry(axes.critical)
+        && isValidAxisEntry(axes.metacognition)
+        && isValidAxisEntry(axes.emotionLabeling)
+        && isValidAxisEntry(axes.biasAwareness)
+        && isValidAxisEntry(axes.learningLoop);
+    }
+
+    function isValidInsights(ins) {
+      return ins is map
+        && ins.keys().hasAll(['summary', 'strengths', 'blindSpots', 'nextActions'])
+        && ins.keys().hasOnly(['summary', 'strengths', 'blindSpots', 'nextActions'])
+        && ins.summary is string && ins.summary.size() <= 800
+        && ins.strengths is list && ins.strengths.size() <= 6
+        && ins.blindSpots is list && ins.blindSpots.size() <= 6
+        && ins.nextActions is list && ins.nextActions.size() <= 6;
+    }
+
+    function isValidAnonStats(st) {
+      return st is map
+        && st.keys().hasAll(['messagesAnalyzed', 'redactedItems', 'sourcesCount'])
+        && st.keys().hasOnly(['messagesAnalyzed', 'redactedItems', 'sourcesCount'])
+        && st.messagesAnalyzed is number && st.messagesAnalyzed >= 0 && st.messagesAnalyzed <= 10000000
+        && st.redactedItems is number && st.redactedItems >= 0 && st.redactedItems <= 10000000
+        && st.sourcesCount is number && st.sourcesCount >= 0 && st.sourcesCount <= 50;
+    }
+
+    function isValidAssessment(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'createdAt', 'mode', 'provider', 'model',
+          'sourcesSummary', 'domainScores', 'selfDomainScores', 'axes',
+          'insights', 'anonymizationStats'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'createdAt', 'mode', 'provider', 'model',
+          'sourcesSummary', 'domainScores', 'selfDomainScores', 'axes',
+          'insights', 'anonymizationStats'
+        ])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 120
+        && data.createdAt is timestamp
+        && data.mode is string && (data.mode == 'ai' || data.mode == 'local-preview')
+        && data.provider is string && data.provider.size() <= 40
+        && data.model is string && data.model.size() <= 80
+        && data.sourcesSummary is list && data.sourcesSummary.size() <= 10
+        && isValidDomainMap(data.domainScores)
+        && isValidDomainMap(data.selfDomainScores)
+        && isValidAxesMap(data.axes)
+        && isValidInsights(data.insights)
+        && isValidAnonStats(data.anonymizationStats);
+    }
+
+    function isValidDraft(data) {
+      return data.keys().hasAll(['ownerId', 'answers', 'freeNotes', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'answers', 'freeNotes', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.answers is map && data.answers.size() <= 40
+        && data.freeNotes is string && data.freeNotes.size() <= 3000
+        && data.updatedAt is timestamp;
+    }
+
+    match /assessments/{assessmentId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidAssessment(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidAssessment(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /drafts/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidDraft(request.resource.data);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidDraft(request.resource.data);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

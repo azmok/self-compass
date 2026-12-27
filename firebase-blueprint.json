@@ -1,0 +1,117 @@
+{
+  "entities": {
+    "Assessment": {
+      "title": "Assessment",
+      "description": "A saved Self Compass 4-domain / 16-axis parameterization result without any raw uploaded files or chat logs.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "User-facing label for the snapshot",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp stored as Firestore Timestamp"
+        },
+        "mode": {
+          "type": "string",
+          "description": "Analysis mode: ai or local-preview",
+          "pattern": "^(ai|local-preview)$"
+        },
+        "provider": {
+          "type": "string",
+          "description": "AI provider identifier or local",
+          "maxLength": 40
+        },
+        "model": {
+          "type": "string",
+          "description": "AI model identifier or heuristic version",
+          "maxLength": 80
+        },
+        "sourcesSummary": {
+          "type": "array",
+          "description": "High-level source labels only (e.g. questionnaire, LINE summary)",
+          "maxItems": 10
+        },
+        "domainScores": {
+          "type": "object",
+          "description": "Combined 0..100 scores for relationships, business, cognition, introspection"
+        },
+        "selfDomainScores": {
+          "type": "object",
+          "description": "Self-rated 0..100 scores for relationships, business, cognition, introspection"
+        },
+        "axes": {
+          "type": "object",
+          "description": "Map of the 16 fixed axis keys with self, observed, combined, gap, and evidence"
+        },
+        "insights": {
+          "type": "object",
+          "description": "Structured summary, strengths, blindSpots, and nextActions"
+        },
+        "anonymizationStats": {
+          "type": "object",
+          "description": "Counts only: messagesAnalyzed, redactedItems, sourcesCount"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "createdAt",
+        "mode",
+        "provider",
+        "model",
+        "sourcesSummary",
+        "domainScores",
+        "selfDomainScores",
+        "axes",
+        "insights",
+        "anonymizationStats"
+      ]
+    },
+    "Draft": {
+      "title": "Draft",
+      "description": "In-progress questionnaire answers and optional self-reflection notes (no raw chat logs).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID",
+          "maxLength": 128
+        },
+        "answers": {
+          "type": "object",
+          "description": "Map of question IDs to numeric scores 1..5"
+        },
+        "freeNotes": {
+          "type": "string",
+          "description": "Optional reflection note text",
+          "maxLength": 3000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp stored as Firestore Timestamp"
+        }
+      },
+      "required": ["ownerId", "answers", "freeNotes", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/assessments/{assessmentId}": {
+      "schema": "Assessment",
+      "description": "Owner-private assessment snapshots (scores, gaps, evidence only; zero raw uploads)"
+    },
+    "/drafts/{userId}": {
+      "schema": "Draft",
+      "description": "Owner-private questionnaire draft keyed by user UID"
+    }
+  }
+}
